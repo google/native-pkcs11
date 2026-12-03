@@ -864,7 +864,7 @@ cryptoki_fn!(
     ) {
         initialized!();
         valid_session!(hSession);
-        not_null!(pSignature);
+        // pSignature may be NULL to query the signature length.
         not_null!(pulSignatureLen);
         sessions::session(hSession, |session| -> Result {
             unsafe { session.sign(None, pSignature, pulSignatureLen) }?;
@@ -1492,6 +1492,89 @@ pub mod tests {
             CKR_OK
         );
         assert_eq!(C_GetFunctionStatus(session_h), CKR_FUNCTION_NOT_PARALLEL);
+        assert_eq!(C_Finalize(ptr::null_mut()), CKR_OK);
+    }
+
+    /// A private key that "signs" by prefixing the data, so multipart signing
+    /// can be tested without a platform backend.
+    struct PrefixKey;
+
+    impl native_pkcs11_traits::PrivateKey for PrefixKey {
+        fn id(&self) -> Vec<u8> {
+            vec![1]
+        }
+
+        fn label(&self) -> String {
+            "prefix".into()
+        }
+
+        fn sign(
+            &self,
+            _algorithm: &native_pkcs11_traits::SignatureAlgorithm,
+            data: &[u8],
+        ) -> native_pkcs11_traits::Result<Vec<u8>> {
+            Ok([b"sig:".as_slice(), data].concat())
+        }
+
+        fn delete(&self) {}
+
+        fn algorithm(&self) -> native_pkcs11_traits::KeyAlgorithm {
+            native_pkcs11_traits::KeyAlgorithm::Rsa
+        }
+    }
+
+    #[test]
+    #[serial]
+    fn sign_final_length_query() {
+        test_init();
+        assert_eq!(C_Initialize(ptr::null_mut()), CKR_OK);
+        let mut session_h = CK_INVALID_HANDLE;
+        assert_eq!(
+            unsafe {
+                C_OpenSession(SLOT_ID, CKF_SERIAL_SESSION, ptr::null_mut(), None, &mut session_h)
+            },
+            CKR_OK
+        );
+        sessions::session(session_h, |session| {
+            session.sign_ctx = Some(SignContext {
+                algorithm: native_pkcs11_traits::SignatureAlgorithm::RsaPkcs1v15Sha256,
+                private_key: std::sync::Arc::new(PrefixKey),
+                payload: None,
+            });
+            Ok(())
+        })
+        .unwrap();
+        let mut part = b"hello".to_vec();
+        assert_eq!(
+            unsafe { C_SignUpdate(session_h, part.as_mut_ptr(), part.len() as CK_ULONG) },
+            CKR_OK
+        );
+
+        // A NULL pSignature asks only for the signature length.
+        let mut signature_len: CK_ULONG = 0;
+        assert_eq!(unsafe { C_SignFinal(session_h, ptr::null_mut(), &mut signature_len) }, CKR_OK);
+        assert_eq!(signature_len as usize, b"sig:hello".len());
+
+        // The operation is still active, so a short buffer reports the size
+        // again.
+        let mut signature = vec![0; signature_len as usize];
+        let mut short_len = signature_len - 1;
+        assert_eq!(
+            unsafe { C_SignFinal(session_h, signature.as_mut_ptr(), &mut short_len) },
+            CKR_BUFFER_TOO_SMALL
+        );
+
+        assert_eq!(
+            unsafe { C_SignFinal(session_h, signature.as_mut_ptr(), &mut signature_len) },
+            CKR_OK
+        );
+        assert_eq!(signature, b"sig:hello");
+
+        // A completed signature ends the operation.
+        assert_eq!(
+            unsafe { C_SignFinal(session_h, ptr::null_mut(), &mut signature_len) },
+            CKR_OPERATION_NOT_INITIALIZED
+        );
         assert_eq!(C_Finalize(ptr::null_mut()), CKR_OK);
     }
 }
