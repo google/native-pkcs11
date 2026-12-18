@@ -23,6 +23,8 @@ use tracing_error::ErrorLayer;
 use tracing_subscriber::{EnvFilter, Registry, fmt::format::FmtSpan, prelude::*};
 mod object_store;
 mod sessions;
+#[cfg(test)]
+mod sign_proptest;
 mod utils;
 
 use std::{
@@ -811,6 +813,7 @@ cryptoki_fn!(
                 algorithm: mechanism.into(),
                 private_key: private_key.clone(),
                 payload: None,
+                signature: None,
             });
             Ok(())
         })
@@ -864,7 +867,6 @@ cryptoki_fn!(
     ) {
         initialized!();
         valid_session!(hSession);
-        not_null!(pSignature);
         not_null!(pulSignatureLen);
         sessions::session(hSession, |session| -> Result {
             unsafe { session.sign(None, pSignature, pulSignatureLen) }?;

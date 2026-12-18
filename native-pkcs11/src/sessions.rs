@@ -44,6 +44,9 @@ pub struct SignContext {
     pub private_key: Arc<dyn PrivateKey>,
     /// Payload stored for multipart C_SignUpdate operations.
     pub payload: Option<Vec<u8>>,
+    /// Data and signature from a length query or CKR_BUFFER_TOO_SMALL, so the
+    /// next call does not sign again.
+    pub signature: Option<(Vec<u8>, Vec<u8>)>,
 }
 
 impl Session {
@@ -58,28 +61,32 @@ impl Session {
             Some(sign_ctx) => sign_ctx,
             None => return Err(Error::OperationNotInitialized),
         };
-        let data = data.or(sign_ctx.payload.as_deref()).ok_or(Error::OperationNotInitialized)?;
-        let signature = match sign_ctx.private_key.sign(&sign_ctx.algorithm, data) {
-            Ok(sig) => sig,
-            Err(e) => {
-                tracing::error!("signature failed: {e:?}");
-                return Err(Error::ArgumentsBad);
-            }
+        let data = data.or(sign_ctx.payload.as_deref()).unwrap_or_default();
+        let signature = match sign_ctx.signature.take() {
+            Some((signed, signature)) if signed == data => signature,
+            _ => match sign_ctx.private_key.sign(&sign_ctx.algorithm, data) {
+                Ok(sig) => sig,
+                Err(e) => {
+                    tracing::error!("signature failed: {e:?}");
+                    return Err(Error::ArgumentsBad);
+                }
+            },
         };
-        if !pSignature.is_null() {
-            // TODO(bweeks): This will cause a second sign call when this
-            // function is called again with an appropriately-sized
-            // buffer. Do we really need to sign twice for ECDSA?
-            // Consider storing the signature in the ctx for the next
-            // call.
-            if (unsafe { *pulSignatureLen } as usize) < signature.len() {
-                return Err(Error::BufferTooSmall);
-            }
-            unsafe { std::slice::from_raw_parts_mut(pSignature, signature.len()) }
-                .copy_from_slice(&signature);
-            self.sign_ctx = None;
+        let signature_len = signature.len().try_into().unwrap();
+        if pSignature.is_null() {
+            unsafe { *pulSignatureLen = signature_len };
+            sign_ctx.signature = Some((data.to_vec(), signature));
+            return Ok(());
         }
-        unsafe { *pulSignatureLen = signature.len().try_into().unwrap() };
+        if (unsafe { *pulSignatureLen } as usize) < signature.len() {
+            unsafe { *pulSignatureLen = signature_len };
+            sign_ctx.signature = Some((data.to_vec(), signature));
+            return Err(Error::BufferTooSmall);
+        }
+        unsafe { std::slice::from_raw_parts_mut(pSignature, signature.len()) }
+            .copy_from_slice(&signature);
+        unsafe { *pulSignatureLen = signature_len };
+        self.sign_ctx = None;
         Ok(())
     }
 }
