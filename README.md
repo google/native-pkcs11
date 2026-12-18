@@ -43,7 +43,7 @@ pub extern "C" fn C_GetFunctionList(ppFunctionList: CK_FUNCTION_LIST_PTR_PTR) ->
 
 ### macOS
 
-Create a tempory keychain and set `NATIVE_PKCS11_KEYCHAIN_PATH` to run `cargo test` without endless password prompts.
+Tests use a temporary keychain unless `NATIVE_PKCS11_KEYCHAIN_PATH` is set.
 ```
 $ . tests/create_keychain.sh
 $ cargo test

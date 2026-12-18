@@ -8,6 +8,10 @@ rust-version.workspace = true
 repository.workspace = true
 license.workspace = true
 
+[features]
+# Use a temporary keychain if NATIVE_PKCS11_KEYCHAIN_PATH is not set.
+test-keychain = []
+
 [dependencies]
 native-pkcs11-traits = { version = "0.2.25", path = "../native-pkcs11-traits" }
 thiserror = "2"

@@ -22,8 +22,28 @@ use crate::Result;
 fn keychain() -> Result<Option<SecKeychain>> {
     match std::env::var("NATIVE_PKCS11_KEYCHAIN_PATH") {
         Ok(path) => Ok(Some(SecKeychain::open(path)?)),
+        #[cfg(any(test, feature = "test-keychain"))]
+        Err(_) => Ok(Some(test_keychain()?)),
+        #[cfg(not(any(test, feature = "test-keychain")))]
         Err(_) => Ok(None),
     }
+}
+
+/// Avoids keychain password prompts during tests.
+#[cfg(any(test, feature = "test-keychain"))]
+fn test_keychain() -> Result<SecKeychain> {
+    use std::{path::PathBuf, sync::OnceLock};
+
+    use security_framework::os::macos::keychain::CreateOptions;
+
+    static PATH: OnceLock<PathBuf> = OnceLock::new();
+    let path = PATH.get_or_init(|| {
+        let path = std::env::temp_dir()
+            .join(format!("native-pkcs11-test-{}.keychain", std::process::id()));
+        CreateOptions::new().password("").create(&path).expect("create test keychain");
+        path
+    });
+    Ok(SecKeychain::open(path)?)
 }
 
 pub(crate) fn location() -> Result<Location> {

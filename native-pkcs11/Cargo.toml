@@ -35,5 +35,10 @@ tracing-subscriber = { version = "0.3.23", default-features = false, features = 
 [target.'cfg(target_os="macos")'.dependencies]
 native-pkcs11-keychain = { version = "0.2.26", path = "../native-pkcs11-keychain" }
 
+[target.'cfg(target_os="macos")'.dev-dependencies]
+native-pkcs11-keychain = { version = "0.2.26", path = "../native-pkcs11-keychain", features = [
+    "test-keychain",
+] }
+
 [target.'cfg(target_os="windows")'.dependencies]
 native-pkcs11-windows = { version = "0.2.26", path = "../native-pkcs11-windows" }
