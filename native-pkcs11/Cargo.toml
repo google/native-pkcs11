@@ -26,6 +26,7 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 crate-type = ["lib", "cdylib"]
 
 [dev-dependencies]
+proptest = "1.12"
 serial_test = { version = "4.0.1", default-features = false }
 tracing = { version = "0.1.44", default-features = false }
 tracing-subscriber = { version = "0.3.23", default-features = false, features = [
