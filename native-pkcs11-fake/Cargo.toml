@@ -1,0 +1,27 @@
+[package]
+name = "native-pkcs11-fake"
+version = "0.0.0"
+description = "native-pkcs11 module with an in-memory backend, for testing."
+publish = false
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["lib", "cdylib"]
+
+[dependencies]
+native-pkcs11 = { path = "../native-pkcs11", features = ["custom-function-list"] }
+native-pkcs11-traits = { path = "../native-pkcs11-traits" }
+p256 = { version = "0.14", features = ["getrandom"] }
+pkcs11-sys = { path = "../pkcs11-sys" }
+rand = "0.10.2"
+rsa = { version = "0.10", features = ["pkcs1v15"] }
+sha1 = { version = "0.11", features = ["oid"] }
+sha2 = { version = "0.11", features = ["oid"] }
+
+[dev-dependencies]
+goldenfile = "1.11"
+serde_json = "1"

@@ -57,6 +57,8 @@ jobs:
         run: cargo clippy --tests -- -D warnings
       - name: Run Clippy (all features)
         run: cargo clippy --tests --all-features -- -D warnings
+      - name: Run Clippy (fake module)
+        run: cargo clippy --tests -p native-pkcs11-fake -- -D warnings
       # - name: Run cargo-deny
       #   if: matrix.os == 'ubuntu-latest'
       #   uses: EmbarkStudios/cargo-deny-action@e2f4ede4a4e60ea15ff31bc0647485d80c66cfba # v1.6.3∂ß
@@ -82,5 +84,9 @@ jobs:
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
       - name: cargo test
         run: . tests/create_keychain.sh && cargo test --verbose
+      - name: cargo test (fake module)
+        run: |
+          brew install opensc
+          cargo test --verbose -p native-pkcs11-fake -- --include-ignored
       - run: tests/java/run.sh
       - run: tests/ssh/run.sh
