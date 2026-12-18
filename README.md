@@ -49,6 +49,15 @@ $ . tests/create_keychain.sh
 $ cargo test
 ```
 
+### Fake module
+
+`native-pkcs11-fake` is an unpublished module with an in-memory backend. Its
+tests compare the output of OpenSC's `pkcs11-tool` against golden files. Set
+`UPDATE_GOLDENFILES=1` to regenerate them.
+```
+$ cargo test -p native-pkcs11-fake -- --include-ignored
+```
+
 ## Releasing
 
 The [`cargo-ws`](https://github.com/pksunkara/cargo-workspaces) tool can be used
